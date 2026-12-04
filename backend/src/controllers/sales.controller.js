@@ -3,44 +3,58 @@ import { Sales } from "../models/Sales.js";
 
 export const sellProduct = async (req, res) => {
   try {
-
     const { productId, quantitySold } = req.body;
+    const qty = Number(quantitySold);
 
-    const product = await Product.findById(productId);
-
-    if (!product) {
-      return res.status(404).json({
+    if (!Number.isInteger(qty) || qty <= 0) {
+      return res.status(400).json({
         success: false,
-        message: "Product not found",
+        message: "quantitySold must be a positive integer",
       });
     }
 
-    if (product.quantity < quantitySold) {
+    // Atomic conditional stock decrement scoped to the authenticated owner
+    const product = await Product.findOneAndUpdate(
+      {
+        _id: productId,
+        userId: req.user._id,
+        quantity: { $gte: qty },
+      },
+      { $inc: { quantity: -qty } },
+      { new: true }
+    );
+
+    if (!product) {
+      const existing = await Product.findOne({
+        _id: productId,
+        userId: req.user._id,
+      });
+
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: "Product not found",
+        });
+      }
+
       return res.status(400).json({
         success: false,
         message: "Not enough stock",
       });
     }
 
-    product.quantity -= quantitySold;
-
-    await product.save();
-
     const sale = await Sales.create({
-  userId: req.user._id,
-
-  productId: product._id,
-  productName: product.name,
-  quantitySold,
-  totalPrice:
-    quantitySold * product.price,
-});
+      userId: req.user._id,
+      productId: product._id,
+      productName: product.name,
+      quantitySold: qty,
+      totalPrice: qty * product.price,
+    });
 
     res.status(201).json({
       success: true,
       sale,
     });
-
   } catch (error) {
     res.status(500).json({
       success: false,

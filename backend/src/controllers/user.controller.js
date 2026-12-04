@@ -127,9 +127,18 @@ export const loginUser = async (
   }
 };
 
-export const logoutUser = () => {
-  localStorage.removeItem("token");
-  navigate("/login");
+export const logoutUser = async (req, res) => {
+  try {
+    return res.status(200).json({
+      success: true,
+      message: "User logged out successfully",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
 };
 
 export const getCurrentUser = async (req, res) => {
